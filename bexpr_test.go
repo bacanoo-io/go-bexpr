@@ -4,6 +4,7 @@
 package bexpr
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,7 @@ func TestCreateEvaluator(t *testing.T) {
 			expression: "foo == 3",
 		},
 		"default max expressions": {
-			expression: "((((((((foo == 1))))))))",
+			expression: strings.Repeat("foo == 1 or ", 20_000) + "foo == 1",
 			err:        "max number of expressions parsed",
 		},
 	}

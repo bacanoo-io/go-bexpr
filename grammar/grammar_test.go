@@ -4,6 +4,7 @@
 package grammar
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -594,6 +595,43 @@ func TestExpressionParsing(t *testing.T) {
 	}
 }
 
+// The work of the parser must grow with the length of an expression, not double
+// with each level of parentheses. It is counted in steps, not in time.
+func TestExpressionParsing_NestedParentheses(t *testing.T) {
+	t.Parallel()
+
+	nested := func(depth int, inner string) string {
+		return strings.Repeat("(", depth) + inner + strings.Repeat(")", depth)
+	}
+
+	tests := map[string]struct {
+		input string
+		err   string
+	}{
+		"complete":            {input: nested(50, "foo == 3")},
+		"with operators":      {input: nested(50, "foo == 3 and bar == 4 or baz == 5")},
+		"operator after each": {input: strings.Repeat("(", 50) + "foo == 3" + strings.Repeat(" or bar == 4)", 50)},
+		"not before each":     {input: strings.Repeat("not (", 50) + "foo == 3" + strings.Repeat(")", 50)},
+		"in a collection":     {input: "any foo as x { " + nested(50, "x == 3") + " }"},
+		"last one missing":    {input: "(" + nested(50, "foo == 3"), err: "Unmatched parentheses"},
+		"first one missing":   {input: nested(50, "foo == 3") + ")", err: "no match found"},
+	}
+
+	for name, tcase := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := Parse("", []byte(tcase.input), MaxExpressions(50_000))
+			if tcase.err != "" {
+				require.ErrorContains(t, err, tcase.err)
+				return
+			}
+			require.NoError(t, err)
+			require.NotNil(t, raw)
+		})
+	}
+}
+
 func BenchmarkExpressionParsing(b *testing.B) {
 	benchmarks := map[string]string{
 		"Equals":                "foo == 3",
@@ -612,6 +650,7 @@ func BenchmarkExpressionParsing(b *testing.B) {
 		"Big Selectors":         "abcdefghijklmnopqrstuvwxyz.foo.bar.baz.one.two.three.four.five.six.seven.eight.nine.ten == 42",
 		"Many Ors":              "foo == 3 or bar in baz or one != two or next is empty or other is not empty or name == \"\"",
 		"Lots of Ops":           "foo == 3 and not bar in baz and not one != two or next is empty and not foo is not empty and bar not in foo",
+		"Nested Parens":         "((((((foo == 3))))))",
 		"Lots of Parens":        "(((foo == 3) and (not ((bar in baz) and (not (one != two))))) or (((next is empty) and (not (foo is not empty))) and (bar not in foo)))",
 	}
 	for name, bm := range benchmarks {

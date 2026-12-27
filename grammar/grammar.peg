@@ -9,31 +9,42 @@ import (
 )
 }
 
-Input <- _? "(" _? expr:OrExpression _? ")" _? EOF {
-   return expr, nil
-} / _? expr:OrExpression _? EOF {
+Input <- _? expr:OrExpression _? EOF {
    return expr, nil
 }
 
-OrExpression <- left:AndExpression _ "or" _ right:OrExpression {
+// The operand on the left is read once: with an alternative of its own for an
+// expression without an operator, every level of parentheses would double the
+// work.
+OrExpression <- left:AndExpression right:OrOperand? {
+   if right == nil {
+      return left, nil
+   }
    return &BinaryExpression{
       Operator: BinaryOpOr,
       Left: left.(Expression),
       Right: right.(Expression),
    }, nil
-} / expr:AndExpression {
-   return expr, nil
 } / expr:CollectionExpression {
    return expr, nil
 }
 
-AndExpression <- left:NotExpression _ "and" _ right:AndExpression {
+OrOperand <- _ "or" _ expr:OrExpression {
+   return expr, nil
+}
+
+AndExpression <- left:NotExpression right:AndOperand? {
+   if right == nil {
+      return left, nil
+   }
    return &BinaryExpression{
       Operator: BinaryOpAnd,
       Left: left.(Expression),
       Right: right.(Expression),
    }, nil
-} / expr:NotExpression {
+}
+
+AndOperand <- _ "and" _ expr:AndExpression {
    return expr, nil
 }
 
@@ -92,12 +103,12 @@ CollectionOpAll <- "all" _ {
    return CollectionOpAll, nil
 }
 
-ParenthesizedExpression "grouping" <- "(" _? expr:OrExpression _? ")" {
+ParenthesizedExpression "grouping" <- "(" _? expr:OrExpression _? (")" / &{
+   return false, errors.New("Unmatched parentheses")
+}) {
    return expr, nil
 } / expr:MatchExpression {
    return expr, nil
-} / "(" _? OrExpression _? !")" &{
-   return false, errors.New("Unmatched parentheses")
 }
 
 MatchExpression "match" <- MatchSelectorOpValue / MatchSelectorOp / MatchValueOpSelector

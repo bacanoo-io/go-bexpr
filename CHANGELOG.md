@@ -1,6 +1,7 @@
 ## UNRELEASED
 
 ### Bug Fixes
+- Nested parentheses no longer make the work of the parser four times as much with each level.
 - Fixed a bug where accessing a map value using the wrong type would panic. [[GH-145](https://github.com/hashicorp/go-bexpr/pull/145)]
 
 ## 0.1.16 (March 5, 2026)
